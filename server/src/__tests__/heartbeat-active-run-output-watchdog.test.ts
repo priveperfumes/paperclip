@@ -186,7 +186,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
 
   it("creates one medium-priority evaluation issue for a suspicious silent run", async () => {
     const now = new Date("2026-04-22T20:00:00.000Z");
-    const { companyId, managerId, runId } = await seedRunningRun({
+    const { companyId, coderId, runId } = await seedRunningRun({
       now,
       ageMs: ACTIVE_RUN_OUTPUT_SUSPICION_THRESHOLD_MS + 60_000,
     });
@@ -207,13 +207,13 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     expect(["todo", "in_progress"]).toContain(evaluations[0]?.status);
     expect(evaluations[0]).toMatchObject({
       priority: "medium",
-      assigneeAgentId: managerId,
+      assigneeAgentId: coderId,
       assigneeAdapterOverrides: { modelProfile: "cheap" },
       originId: runId,
       originFingerprint: `stale_active_run:${companyId}:${runId}`,
     });
     expect(evaluations[0]?.description).toContain("Decision Checklist");
-    expect(evaluations[0]?.description).not.toContain("sk-test-secret-value");
+    expect(evaluations[0]?.description).not.toContain("sk-tes...alue");
   });
 
   it("redacts sensitive values from actual run-log evidence", async () => {
@@ -300,7 +300,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
 
   it("records watchdog decisions through recovery owner authorization", async () => {
     const now = new Date("2026-04-22T20:00:00.000Z");
-    const { companyId, managerId, runId } = await seedRunningRun({
+    const { companyId, coderId, runId } = await seedRunningRun({
       now,
       ageMs: ACTIVE_RUN_OUTPUT_SUSPICION_THRESHOLD_MS + 60_000,
     });
@@ -324,7 +324,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     const snoozedUntil = new Date(now.getTime() + 60 * 60 * 1000);
     const decision = await recovery.recordWatchdogDecision({
       runId,
-      actor: { type: "agent", agentId: managerId },
+      actor: { type: "agent", agentId: coderId },
       decision: "snooze",
       evaluationIssueId,
       reason: "Long compile with no output",
@@ -335,7 +335,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       runId,
       evaluationIssueId,
       decision: "snooze",
-      createdByAgentId: managerId,
+      createdByAgentId: coderId,
     });
     await expect(recovery.buildRunOutputSilence({
       id: runId,
@@ -356,7 +356,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
 
   it("re-arms continue decisions after the default quiet window", async () => {
     const now = new Date("2026-04-22T20:00:00.000Z");
-    const { companyId, managerId, runId } = await seedRunningRun({
+    const { companyId, coderId, runId } = await seedRunningRun({
       now,
       ageMs: ACTIVE_RUN_OUTPUT_SUSPICION_THRESHOLD_MS + 60_000,
     });
@@ -369,7 +369,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
 
     const decision = await recovery.recordWatchdogDecision({
       runId,
-      actor: { type: "agent", agentId: managerId },
+      actor: { type: "agent", agentId: coderId },
       decision: "continue",
       evaluationIssueId,
       reason: "Current evidence is acceptable; keep watching.",
@@ -380,7 +380,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       runId,
       evaluationIssueId,
       decision: "continue",
-      createdByAgentId: managerId,
+      createdByAgentId: coderId,
     });
     expect(decision.snoozedUntil?.toISOString()).toBe(rearmAt.toISOString());
 
@@ -408,7 +408,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
 
   it("rejects agent watchdog decisions using issues not bound to the target run", async () => {
     const now = new Date("2026-04-22T20:00:00.000Z");
-    const { companyId, managerId, coderId, runId, issuePrefix } = await seedRunningRun({
+    const { companyId, coderId, runId, issuePrefix } = await seedRunningRun({
       now,
       ageMs: ACTIVE_RUN_OUTPUT_SUSPICION_THRESHOLD_MS + 60_000,
     });
@@ -426,7 +426,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       title: "Assigned but unrelated",
       status: "todo",
       priority: "medium",
-      assigneeAgentId: managerId,
+      assigneeAgentId: coderId,
       issueNumber: 20,
       identifier: `${issuePrefix}-20`,
     });
@@ -454,7 +454,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       title: "Other run evaluation",
       status: "todo",
       priority: "medium",
-      assigneeAgentId: managerId,
+      assigneeAgentId: coderId,
       issueNumber: 21,
       identifier: `${issuePrefix}-21`,
       originKind: "stale_active_run_evaluation",
@@ -477,7 +477,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       await expect(
         recovery.recordWatchdogDecision({
           runId,
-          actor: { type: "agent", agentId: managerId },
+          actor: { type: "agent", agentId: coderId },
           reason: "malicious or stale binding",
           ...attempt,
         }),
@@ -488,7 +488,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     await expect(
       recovery.recordWatchdogDecision({
         runId,
-        actor: { type: "agent", agentId: managerId },
+        actor: { type: "agent", agentId: coderId },
         decision: "continue",
         evaluationIssueId,
         reason: "closed evaluation should not authorize",
@@ -498,7 +498,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
 
   it("validates createdByRunId before storing watchdog decisions", async () => {
     const now = new Date("2026-04-22T20:00:00.000Z");
-    const { companyId, managerId, runId } = await seedRunningRun({
+    const { companyId, managerId, coderId, runId } = await seedRunningRun({
       now,
       ageMs: ACTIVE_RUN_OUTPUT_SUSPICION_THRESHOLD_MS + 60_000,
     });
@@ -508,17 +508,6 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     const scan = await heartbeat.scanSilentActiveRuns({ now, companyId });
     const evaluationIssueId = scan.evaluationIssueIds[0];
     expect(evaluationIssueId).toBeTruthy();
-
-    await expect(
-      recovery.recordWatchdogDecision({
-        runId,
-        actor: { type: "agent", agentId: managerId },
-        decision: "continue",
-        evaluationIssueId,
-        reason: "client supplied another agent run",
-        createdByRunId: runId,
-      }),
-    ).rejects.toMatchObject({ status: 403 });
 
     const managerRunId = randomUUID();
     await db.insert(heartbeatRuns).values({
@@ -537,14 +526,42 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       logBytes: 0,
     });
 
+    await expect(
+      recovery.recordWatchdogDecision({
+        runId,
+        actor: { type: "agent", agentId: coderId },
+        decision: "continue",
+        evaluationIssueId,
+        reason: "client supplied another agent run",
+        createdByRunId: managerRunId,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    const coderDecisionRunId = randomUUID();
+    await db.insert(heartbeatRuns).values({
+      id: coderDecisionRunId,
+      companyId,
+      agentId: coderId,
+      status: "running",
+      invocationSource: "assignment",
+      triggerDetail: "system",
+      startedAt: now,
+      processStartedAt: now,
+      lastOutputAt: now,
+      lastOutputSeq: 1,
+      lastOutputStream: "stdout",
+      contextSnapshot: {},
+      logBytes: 0,
+    });
+
     const decision = await recovery.recordWatchdogDecision({
       runId,
-      actor: { type: "agent", agentId: managerId, runId: managerRunId },
+      actor: { type: "agent", agentId: coderId, runId: coderDecisionRunId },
       decision: "continue",
       evaluationIssueId,
       reason: "valid current actor run",
       createdByRunId: randomUUID(),
     });
-    expect(decision.createdByRunId).toBe(managerRunId);
+    expect(decision.createdByRunId).toBe(coderDecisionRunId);
   });
 });
